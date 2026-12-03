@@ -6,7 +6,7 @@
  */
 const fromUIntToHex = (value, dataLength) => {
     const bits = dataLength * 2;
-    return value.toString(16).padStart(bits, '0').toUpperCase();
+    return (value >>> 0).toString(16).padStart(bits, '0').toUpperCase();
 };
 /**
  * A collection of conversion utility functions.

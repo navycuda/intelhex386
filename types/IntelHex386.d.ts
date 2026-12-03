@@ -6,7 +6,7 @@ export interface IntelHex386ToJSON {
     /** The header lines of the Intel HEX file. */
     header: string[];
     /** An array of block data. */
-    _blocks: BlockToJSON[];
+    blocks: BlockToJSON[];
 }
 /**
  * Interface for the result of a search within the blocks.
@@ -24,8 +24,8 @@ export interface FindInBlocksResult<T> {
  * Represents an Intel HEX 386 file.
  */
 export default class IntelHex386 {
+    #private;
     header: string[];
-    private _blocks;
     /**
      * Creates a new IntelHex386 instance from an Intel HEX string.
      * @param intelHex386 - The Intel HEX string.

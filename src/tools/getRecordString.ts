@@ -2,13 +2,6 @@ import calculateCheckSum from "./calculateCheckSum.js";
 import convert from "./convert.js";
 import { IntelHexRecordObject, IntelHexRecordType } from "./parseRecord.js";
 
-/**
- * Type definition for the parameters of `getRecordString`.
- */
-type GetRecordStringParams = (
-  | { address:number; type: IntelHexRecordType.EndOfFile | IntelHexRecordType.ExtendedLinearAddress }
-  | { address:number; type: IntelHexRecordType.Data; data:Buffer }
-)
 
 /**
  * Interface for the `getRecordString` function.

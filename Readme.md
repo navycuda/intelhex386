@@ -1,5 +1,12 @@
 # intelhex386
 
+## INCOMPLETE / ERROR IN DOCUMENTATION
+
+Just note that the library is getting some clean up and this AI generated documentation
+is now no longer relevant.
+
+---
+
 A lightweight and robust library for parsing and manipulating Intel HEX 386 files in Node.js.
 
 This library provides a simple interface for working with Intel HEX records, handling data blocks, and converting between the HEX format and binary data.

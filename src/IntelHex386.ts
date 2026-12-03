@@ -1,4 +1,5 @@
 import { Block, BlockToJSON } from "./Block.js";
+import convert from "./tools/convert.js";
 import getRecordString from "./tools/getRecordString.js";
 import parseRecord, { IntelHexRecordObject, IntelHexRecordType } from "./tools/parseRecord.js";
 
@@ -9,7 +10,7 @@ export interface IntelHex386ToJSON{
   /** The header lines of the Intel HEX file. */
   header: string[];
   /** An array of block data. */
-  _blocks: BlockToJSON[];
+  blocks: BlockToJSON[];
 }
 
 /**
@@ -30,7 +31,7 @@ export interface FindInBlocksResult<T>{
  */
 export default class IntelHex386{
   header:string[] = [];
-  private _blocks:Block[] = [ new Block() ];
+  #blocks:Block[] = [ new Block() ];
 
   /**
    * Creates a new IntelHex386 instance from an Intel HEX string.
@@ -45,7 +46,7 @@ export default class IntelHex386{
   constructor(intelHex386:IntelHex386ToJSON|string){
     if (typeof intelHex386 === 'object'){
       this.header = intelHex386.header;
-      this._blocks = intelHex386._blocks.map(b => new Block(b));
+      this.#blocks = intelHex386.blocks.map(b => new Block(b));
     } else {
       const intelHex386Lines = intelHex386.split(/\r?\n/g);
       const records = [];
@@ -58,9 +59,9 @@ export default class IntelHex386{
         }
       }
   
-      const getCurrentBlock = () => this._blocks[this._blocks.length - 1];
+      const getCurrentBlock = () => this.#blocks[this.#blocks.length - 1];
       const addBlock = (record:IntelHexRecordObject) => {
-        this._blocks.push(new Block());
+        this.#blocks.push(new Block());
         getCurrentBlock().addRecord(record);
       }
   
@@ -82,11 +83,11 @@ export default class IntelHex386{
     if (typeof address === "string"){
       address = parseInt(address,16) >>> 0;
     }
-    for (const block of this._blocks){
+    for (const block of this.#blocks){
       const buffer = block.read(address,length);
       if (buffer) { return buffer; }
     }
-    throw new Error('IntelHex386.read - address or length not appropriate');
+    throw new Error(`IntelHex386.read - address or length not appropriate : ${convert.fromUIntToHex(address,4)}`);
   }
 
   /**
@@ -99,11 +100,11 @@ export default class IntelHex386{
     if (typeof address === "string"){
       address = parseInt(address,16) >>> 0;
     }
-    for (const block of this._blocks){
+    for (const block of this.#blocks){
       const result = block.write(address,buffer);
       if (result) { return result; }
     }
-    throw new Error('IntelHex386.write - address or length not appropriate');
+    throw new Error(`IntelHex386.write - address or length not appropriate : ${convert.fromUIntToHex(address,4)}`);
   }
 
 
@@ -114,7 +115,7 @@ export default class IntelHex386{
    * @returns The absolute address.
    */
   findAbsoluteAddress(blockIndex:number,byteIndex:number):number{
-    return this._blocks[blockIndex].getAbsoluteAddressFromIndex(byteIndex);
+    return this.#blocks[blockIndex].getAbsoluteAddressFromIndex(byteIndex);
   }
 
   /**
@@ -123,12 +124,12 @@ export default class IntelHex386{
    * @returns A `FindInBlocksResult` object if the value is found, or null otherwise.
    */
   findInBlocks<T>(callback: (buffer:Buffer) => (T | null)): FindInBlocksResult<T> | null {
-    for (let b = 0; b < this._blocks.length; b++){
-      const result = callback(this._blocks[b].buffer);
+    for (let b = 0; b < this.#blocks.length; b++){
+      const result = callback(this.#blocks[b].buffer);
       if (result !== null) { 
         return {
           index: b,
-          address: this._blocks[b].address,
+          address: this.#blocks[b].address,
           result
         }; 
       }
@@ -157,7 +158,7 @@ export default class IntelHex386{
   toIntelHex386Document():string{
     let intelHex386Document = this.header.join('\r\n');
 
-    for (const block of this._blocks){
+    for (const block of this.#blocks){
       intelHex386Document += block.getAsIntelHex386ExtendedLinearAddressBlock();
     }
 
@@ -171,7 +172,7 @@ export default class IntelHex386{
    * @returns A Buffer containing the concatenated data from all blocks.
    */
   toBinary():Buffer{
-    return Buffer.concat(this._blocks.map(b => b.buffer));
+    return Buffer.concat(this.#blocks.map(b => b.buffer));
   }
 
   /**
@@ -182,7 +183,7 @@ export default class IntelHex386{
   private toJSON():IntelHex386ToJSON{
     return {
       header: this.header,
-      _blocks: this._blocks as unknown as BlockToJSON[]
+      blocks: this.#blocks as unknown as BlockToJSON[]
     }
   }
 }
