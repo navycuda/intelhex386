@@ -1,123 +1,188 @@
 # intelhex386
 
-## INCOMPLETE / ERROR IN DOCUMENTATION
-
-Just note that the library is getting some clean up and this AI generated documentation
-is now no longer relevant.
-
----
-
-A lightweight and robust library for parsing and manipulating Intel HEX 386 files in Node.js.
-
-This library provides a simple interface for working with Intel HEX records, handling data blocks, and converting between the HEX format and binary data.
+A lightweight, zero-dependency TypeScript/ESM library for parsing, inspecting, editing, streaming, and serializing Intel HEX 386 (`I32HEX`) files in Node.js.
 
 ## Features
 
-- Parse Intel HEX files (including headers).
-- Read data from and write data to specific memory addresses.
-- Support for Extended Linear Address (ELA) records.
-- Convert the entire HEX structure to a single binary buffer.
-- Written in TypeScript, providing full type safety.
+- **Full 32-bit unsigned addressing** (`0x00000000`–`0xFFFFFFFF`) via Extended Linear Address (`04`) records.
+- **Contiguous block grouping** across 64 KB Extended Linear Address boundaries.
+- **Header preservation** for non-record lines (comments, metadata, custom headers) in `.hex` files.
+- **Address-based reads and writes** accepting numeric or hex-string addresses.
+- **Zero-copy block & chunk generators** (`iterateBlocks()` and `block.chunks(chunkSize)`) for streaming images to embedded targets.
+- **Cloning & JSON round-tripping** via `clone()` and `JSON.stringify()`.
+- **Zero runtime dependencies**, written in TypeScript with bundled `.d.ts` declarations.
 
 ## Installation
-
-Install the package using npm:
 
 ```bash
 npm install intelhex386
 ```
 
-## Basic Usage
+> **Note:** `intelhex386` is an ES module (`"type": "module"`) targeting Node.js `>= 14.0.0`.
 
-### Parsing and Modifying an Existing Intel HEX File
+## Quick Start
 
-You can easily load, parse, and modify an existing `.hex` file.
+### Parse, Read, Modify, and Save
 
-```typescript
-import { IntelHex386 } from 'intelhex386';
-import * as fs from 'fs';
+```ts
+import fs from 'node:fs';
+import IntelHex386 from 'intelhex386';
 
-// Read the content of your hex file
-const hexFileContent = fs.readFileSync('path/to/your/file.hex', 'utf-8');
+const raw = fs.readFileSync('firmware.hex', 'utf8');
+const hex = new IntelHex386(raw);
 
-// Create a new IntelHex386 instance
-const intelHex = new IntelHex386(hexFileContent);
+// Read 16 bytes starting at 0x08000000 (number or hex string)
+const bytes = hex.read(0x08000000, 16);
+console.log(bytes);
 
-// Read 16 bytes from address 0x1000
-try {
-  const data = intelHex.read(0x1000, 16);
-  console.log('Data read:', data);
-} catch (error) {
-  console.error(error.message);
+// Overwrite bytes at an address inside an existing block
+hex.write('08000000', Buffer.from([0xde, 0xad, 0xbe, 0xef]));
+
+// Serialize back to an Intel HEX 386 string (preserving header lines)
+const updated = hex.toIntelHex386Document();
+fs.writeFileSync('firmware-modified.hex', updated, 'utf8');
+```
+
+### Stream Blocks and Fixed-Size Chunks
+
+Use `iterateBlocks()` and `block.chunks(chunkSize)` to stream contiguous memory regions in fixed-size slices without copying data:
+
+```ts
+import fs from 'node:fs';
+import IntelHex386 from 'intelhex386';
+
+const hex = new IntelHex386(fs.readFileSync('firmware.hex', 'utf8'));
+
+for (const block of hex.iterateBlocks()) {
+  console.log(
+    `Block 0x${block.address.toString(16).padStart(8, '0')} (${block.length} bytes)`
+  );
+
+  for (const { address, buffer, isLast } of block.chunks(256)) {
+    // Send chunk to target device, compute checksums, etc.
+    if (isLast) {
+      console.log(
+        `  Final chunk at 0x${address.toString(16).padStart(8, '0')} (${buffer.length} bytes)`
+      );
+    }
+  }
 }
+```
 
-// Create some new data to write
-const myData = Buffer.from('Hello, Intel HEX World!');
+### Search Across Blocks
 
-// Write the new data to address 0x2500
-try {
-  intelHex.write(0x2500, myData);
-  console.log('Data written successfully.');
-} catch (error) {
-  console.error(error.message);
+```ts
+const needle = Buffer.from([0x12, 0x34, 0x56, 0x78]);
+
+const match = hex.findInBlocks((buffer) => {
+  const offset = buffer.indexOf(needle);
+  return offset !== -1 ? offset : null;
+});
+
+if (match) {
+  const absoluteAddress = hex.findAbsoluteAddress(match.index, match.result);
+  console.log(`Found at 0x${absoluteAddress.toString(16).padStart(8, '0')}`);
 }
+```
 
-// Convert the object back to an Intel HEX format string
-const hexString = intelHex.toIntelHex386Document();
+### Clone or Serialize to JSON
 
-// Save the modified HEX file
-fs.writeFileSync('modified_file.hex', hexString);
+```ts
+// Independent deep copy
+const copy = hex.clone();
 
-console.log('Modified HEX file saved.');
+// Manual JSON round-trip
+const json = JSON.stringify(hex);
+const restored = new IntelHex386(JSON.parse(json));
 ```
 
 ## API Reference
 
-### `IntelHex386`
+### `IntelHex386` (default export)
 
-The main class for working with Intel HEX 386 files.
+#### `new IntelHex386(source: string | IntelHex386ToJSON)`
+Parses an Intel HEX 386 document string or restores an instance from a previously serialized `IntelHex386ToJSON` object.
 
-#### `constructor(intelHex386: string | IntelHex386ToJSON)`
+- Lines starting with `:` are parsed as Intel HEX records.
+- All other lines are preserved in `header`.
 
-Creates a new `IntelHex386` instance from an existing Intel HEX formatted string or a JSON object.
-
-- An Intel HEX formatted string.
-- A JSON object (for serialization/deserialization).
+#### `header: string[]`
+Array of non-record lines captured from the input file. Re-emitted at the start of `toIntelHex386Document()`.
 
 #### `read(address: number | string, length: number): Buffer`
+Reads `length` bytes starting at `address` (unsigned 32-bit number or hex string such as `'08000000'` or `'0x08000000'`).
 
-Reads a specified number of bytes from a given memory address. Throws an error if the address range is not found within any data block.
-
-- `address`: The starting memory address (can be a number or a hexadecimal string like `'0x1000'`).
-- `length`: The number of bytes to read.
-
-Returns a `Buffer` containing the requested data.
+- Returns a zero-copy `Buffer.subarray()` view into the underlying block buffer.
+- Throws an `Error` if the requested range does not fall within any block.
 
 #### `write(address: number | string, buffer: Buffer): boolean`
+Copies `buffer` into the matching block starting at `address`.
 
-Writes a `Buffer` of data to a specified memory address. Throws an error if the address range does not fit within an existing data block.
+- Returns `true` on success.
+- Throws an `Error` if the range does not fit within an existing block.
 
-- `address`: The starting memory address (can be a number or a hexadecimal string).
-- `buffer`: The `Buffer` containing the data to write.
-
-Returns `true` if the write was successful.
-
-#### `toIntelHex386Document(): string`
-
-Converts the internal representation of the HEX file back into a standard Intel HEX 386 formatted string, including all headers, data records, and the end-of-file record.
-
-#### `toBinary(): Buffer`
-
-Concatenates all data blocks into a single, contiguous binary `Buffer`.
+#### `*iterateBlocks(): Generator<Block>`
+Yields each contiguous `Block` in file order.
 
 #### `findInBlocks<T>(callback: (buffer: Buffer) => T | null): FindInBlocksResult<T> | null`
+Runs `callback` against each block's `Buffer` in order and returns the first non-`null` result as `{ index, address, result }`, or `null` if no block matched.
 
-Searches through all data blocks using a callback function to find a specific value or pattern.
+#### `findAbsoluteAddress(blockIndex: number, byteIndex: number): number`
+Converts a `(blockIndex, byteIndex)` pair into an unsigned 32-bit absolute address.
 
-- `callback`: A function that receives each block's buffer and returns a value if a match is found, or `null` otherwise.
+#### `clone(): IntelHex386`
+Returns a completely independent deep copy of the `IntelHex386` instance.
 
-Returns a `FindInBlocksResult` object (containing the block index, address, and result) or `null` if nothing is found.
+#### `toIntelHex386Document(): string`
+Serializes `header`, all blocks (with Extended Linear Address `04` records and 32-byte `00` Data records), and the trailing End of File (`01`) record into an Intel HEX 386 string.
+
+#### `toBinary(): Buffer`
+Concatenates all block buffers into a single `Buffer` (note: address gaps between blocks are not padded).
+
+---
+
+### `Block`
+
+Each contiguous region yielded by `iterateBlocks()` is a `Block` instance with the following properties and methods:
+
+| Member | Type / Signature | Description |
+| --- | --- | --- |
+| `address` | `number` | Unsigned 32-bit starting address of the block. |
+| `length` | `number` | Length of the block in bytes. |
+| `buffer` | `Buffer` | Underlying data buffer for the block. |
+| `chunks(chunkSize = 256)` | `Generator<{ address: number; buffer: Buffer; isLast: boolean }>` | Yields zero-copy `subarray()` slices of at most `chunkSize` bytes with their absolute unsigned 32-bit `address` and an `isLast` flag. Throws if `chunkSize` is not a positive integer. |
+| `read(address, length)` | `Buffer \| null` | Returns a `subarray()` view if the range is inside this block, otherwise `null`. |
+| `write(address, buffer)` | `boolean` | Copies `buffer` into this block if the range fits, returning `true` or `false`. |
+| `getAbsoluteAddressFromIndex(byteIndex)` | `number` | Returns `(this.address + byteIndex) >>> 0`. |
+| `getAsIntelHex386ExtendedLinearAddressBlock()` | `string` | Serializes this single block as Intel HEX 386 records. |
+
+---
+
+### Exported TypeScript Interfaces
+
+```ts
+export interface IntelHex386ToJSON {
+  header: string[];
+  blocks: BlockToJSON[];
+}
+
+export interface FindInBlocksResult<T> {
+  index: number;
+  address: number;
+  result: T;
+}
+```
+
+## Supported Intel HEX Record Types
+
+| Code | Record Type | Support |
+| --- | --- | --- |
+| `00` | Data | Supported |
+| `01` | End of File | Supported |
+| `04` | Extended Linear Address (upper 16 bits) | Supported |
+
+Contiguous data across 64 KB Extended Linear Address boundaries is merged into a single `Block`. A non-contiguous Extended Linear Address starts a new `Block`.
 
 ## License
 
-This project is licensed under the AGPL-3.0 License.
+Licensed under the [AGPL-3.0](LICENSE) License.

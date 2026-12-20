@@ -1,11 +1,11 @@
 {
   "name": "intelhex386",
   "version": "1.0.4",
-  "description": "",
+  "description": "A simple intel hex 386 parser primarily for engine calibrations",
   "main": "./dist/IntelHex386.js",
   "types": "./types/IntelHex386.d.ts",
   "type": "module",
-  "license": "AGPL-version-3.0",
+  "license": "AGPL-3.0-only",
   "private": false,
   "engines": {
     "node": ">= 14.0.0",
