@@ -23,10 +23,7 @@ export class Block {
    * The length of the data in the block.
    */
   get length(): number {
-    return (this.#tempArray
-      ? this.#tempArray.length
-      : this.#buffer!.length
-    );
+    return (this.#buffer?.length ?? this.#tempArray.length);
   }
 
   /**
