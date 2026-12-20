@@ -151,6 +151,13 @@ export default class IntelHex386{
 
 
 
+  *iterateBlocks(){
+    for (const block of this.#blocks){
+      yield block;
+    }
+  }
+
+
   /**
    * Converts the object to an Intel HEX 386 document string.
    * @returns The Intel HEX 386 document as a string.

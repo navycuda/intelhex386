@@ -33,6 +33,28 @@ export class Block {
     return this.#buffer!;
   }
 
+
+  *chunks(chunkSize = 256){
+    if (!this.#buffer) {
+      throw new Error('Buffer is not built, unable to assemble chunks');
+    }
+    if (!Number.isInteger(chunkSize) || chunkSize <= 0){
+      throw new Error('chunkSize must be a positive integer');
+    }
+
+    const { length } = this.#buffer;
+
+
+    for (let start = 0; start < length; start += chunkSize){
+      const end = Math.min(start + chunkSize, length);
+      yield {
+        address: this.getAbsoluteAddressFromIndex(start),
+        buffer: this.#buffer.subarray(start,end),
+        isLast: (end === length)
+      }
+    }
+  }
+
   /**
    * The starting address of the block.
    */
